@@ -18,8 +18,9 @@ from gi.repository import Gdk, Gio, GLib, Gtk, Pango, PangoCairo  # noqa: E402
 
 import kern  # noqa: E402
 
-ABRUF_S = 600          # Open-Meteo hat alle 15 Minuten neue Werte
-NOCHMAL_S = 60         # nach einem Fehler
+# Geprüft wird nur zum Minutenwechsel, daher etwas knapper als 10 bzw. 1 Minute
+ABRUF_S = 590          # Open-Meteo hat alle 15 Minuten neue Werte
+NOCHMAL_S = 50         # nach einem Fehler
 VERALTET_S = 90 * 60   # ältere Werte nicht mehr bewerten
 BREITE, HOEHE = 250, 236
 GRAU = "#5b6168"
@@ -69,7 +70,6 @@ class Widget(Gtk.ApplicationWindow):
         self.fehler = False
         self.laeuft = False
         self.naechster = 0
-        self.gezeichnet = None
         self.griff = None
         self.einstellungen = None
         self.speicher_timer = 0
@@ -108,8 +108,16 @@ class Widget(Gtk.ApplicationWindow):
         self.uebernimm(speichern=False)
         self.show_all()
         self.platziere()
-        GLib.timeout_add_seconds(1, self.tick)
+        self.minuten_timer = 0
         self.tick()
+        # Timer stehen im Ruhezustand still: nach dem Aufwachen Uhr und Wetter nachholen
+        try:
+            self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+            self.bus.signal_subscribe(
+                "org.freedesktop.login1", "org.freedesktop.login1.Manager", "PrepareForSleep",
+                "/org/freedesktop/login1", None, Gio.DBusSignalFlags.NONE, self.schlafwechsel)
+        except GLib.Error:
+            pass            # ohne logind geht die Uhr nach spätestens einer Minute richtig
 
     # --- Fenster -----------------------------------------------------------
     def uebernimm(self, speichern=True):
@@ -196,14 +204,25 @@ class Widget(Gtk.ApplicationWindow):
         self.einstellungen = None
 
     # --- Daten -------------------------------------------------------------
+    def schlafwechsel(self, _bus, _von, _pfad, _schnitt, _signal, daten):
+        if not daten.unpack()[0]:       # False = gerade aufgewacht
+            self.naechster = 0
+            self.tick()
+
     def tick(self):
+        """Läuft einmal pro Minute, kurz nach dem Minutenwechsel."""
+        if self.minuten_timer:
+            GLib.source_remove(self.minuten_timer)
+        rest = 60 - time.time() % 60
+        self.minuten_timer = GLib.timeout_add(int(rest * 1000) + 20, self.minute_um)
         if self.cfg["ort"] and not self.laeuft and time.monotonic() >= self.naechster:
             self.aktualisiere()
-        minute = time.strftime("%Y%m%d%H%M")
-        if minute != self.gezeichnet:
-            self.gezeichnet = minute
-            self.flaeche.queue_draw()
-        return True
+        self.flaeche.queue_draw()
+
+    def minute_um(self):
+        self.minuten_timer = 0          # dieser Timer endet mit der Rückgabe False
+        self.tick()
+        return False
 
     def ort_gewaehlt(self, ort):
         self.cfg["ort"] = ort

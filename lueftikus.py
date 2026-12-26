@@ -341,10 +341,10 @@ class Einstellungen(Gtk.Window):
         self.treffer = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
         self.treffer.connect("row-activated", self.nimm_ort)
         # eine PLZ kann Dutzende Dörfer haben: Liste scrollt statt das Fenster zu sprengen
-        rolle = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
-                                   max_content_height=230, propagate_natural_height=True)
-        rolle.add(self.treffer)
-        box.pack_start(rolle, False, False, 0)
+        self.rolle = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                        overlay_scrolling=False)
+        self.rolle.add(self.treffer)
+        box.pack_start(self.rolle, False, False, 0)
         self.zeige_ort()
 
         self.titel(box, "Zieltemperatur")
@@ -414,13 +414,19 @@ class Einstellungen(Gtk.Window):
     def leere_treffer(self):
         for k in self.treffer.get_children():
             k.destroy()
+        self.rolle.set_min_content_height(0)
+
+    def zeige_treffer(self):
+        self.treffer.show_all()
+        hoehe = self.treffer.get_preferred_height()[1]
+        self.rolle.set_min_content_height(min(230, hoehe))
 
     def meldung(self, text):
         self.leere_treffer()
         z = Gtk.ListBoxRow(activatable=False)
         z.add(Gtk.Label(label=text, xalign=0))
         self.treffer.add(z)
-        self.treffer.show_all()
+        self.zeige_treffer()
 
     def suche_ort(self, *_):
         name = self.suche.get_text().strip()
@@ -443,7 +449,7 @@ class Einstellungen(Gtk.Window):
                 z.add(Gtk.Label(label=o["lang"], xalign=0, margin=5,
                                 ellipsize=Pango.EllipsizeMode.END))
                 self.treffer.add(z)
-            self.treffer.show_all()
+            self.zeige_treffer()
         im_hintergrund(lambda: kern.suche_ort(name), fertig)
 
     def nimm_ort(self, _liste, zeile):

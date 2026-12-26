@@ -1,17 +1,20 @@
 """Rechnen, Einstellungen und Wetterabruf – alles ohne Oberfläche."""
 import copy
+import gzip
 import json
 import math
 import os
+import re
 import tempfile
 import urllib.parse
 import urllib.request
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 CONFIG = os.path.join(
     os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
     "lueftikus", "config.json")
 WETTER = "https://api.open-meteo.com/v1/forecast"
+PLZ_DATEI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plz.tsv.gz")
 ORTE = "https://geocoding-api.open-meteo.com/v1/search"
 
 STANDARD = {
@@ -120,9 +123,34 @@ def _hole(url, **parameter):
         return json.load(r)
 
 
-def suche_ort(name):
-    treffer = _hole(ORTE, name=name, count=8, language="de").get("results") or []
+def suche_plz(eingabe):
+    """Orte zu einer Postleitzahl (DE, AT, CH) aus der mitgelieferten Liste.
+
+    Versteht auch "25946 Nebel" und "D-25946"; ohne PLZ am Anfang: leer.
+    """
+    m = re.match(r"(?:(DE?|AT?|CH)[- ]?)?([0-9]{4,5})(?![0-9])", eingabe.strip(), re.I)
+    if not m:
+        return []
+    kuerzel = (m[1] or "").upper()
+    land = {"D": "DE", "A": "AT"}.get(kuerzel, kuerzel)
     orte = []
+    with gzip.open(PLZ_DATEI, "rt", encoding="utf-8") as f:
+        for z in f:
+            l, plz, name, gebiet, lat, lon = z.rstrip("\n").split("\t")
+            if plz == m[2] and land in ("", l):
+                teile = [f"{plz} {name}"] + [gebiet] * (gebiet != name)
+                if l != "DE":
+                    teile.append({"AT": "Österreich", "CH": "Schweiz"}[l])
+                orte.append({"name": f"{plz} {name}", "lang": ", ".join(teile),
+                             "lat": float(lat), "lon": float(lon)})
+    return orte
+
+
+def suche_ort(name):
+    orte = suche_plz(name)
+    if orte:
+        return orte
+    treffer = _hole(ORTE, name=name, count=8, language="de").get("results") or []
     for t in treffer:
         teile = [t["name"]]
         for k in ("admin3", "admin1", "country"):

@@ -27,6 +27,21 @@ class Rechnen(unittest.TestCase):
             self.assertEqual(kern.stufe_fuer(rlf, c).get("bis"), bis, rlf)
 
 
+class Postleitzahlen(unittest.TestCase):
+    def test_gefunden(self):
+        for eingabe, name in (("01067", "Dresden"), ("25946", "Nebel"), (" 25946 Nebel ", "Nebel"),
+                              ("D-22765", "Hamburg"), ("1010", "Wien"), ("ch-8001", "Zürich")):
+            namen = [o["lang"] for o in kern.suche_plz(eingabe)]
+            self.assertTrue(any(name in n for n in namen), (eingabe, namen))
+
+    def test_land_grenzt_ein(self):
+        self.assertTrue(all("Schweiz" in o["lang"] for o in kern.suche_plz("CH-6020")))
+
+    def test_keine_plz(self):
+        for s in ("Berlin", "", "123", "123456", "00000", "Dorf 12345"):
+            self.assertEqual(kern.suche_plz(s), [], s)
+
+
 class Einstellungen(unittest.TestCase):
     def lade(self, inhalt):
         with tempfile.TemporaryDirectory() as d:

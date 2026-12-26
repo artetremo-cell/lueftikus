@@ -335,12 +335,16 @@ class Einstellungen(Gtk.Window):
         self.titel(box, "Ort")
         self.ort = Gtk.Label(xalign=0)
         box.pack_start(self.ort, False, False, 0)
-        self.suche = Gtk.SearchEntry(placeholder_text="Ort oder PLZ eingeben, dann Enter")
+        self.suche = Gtk.SearchEntry(placeholder_text="Postleitzahl oder Ort eingeben, dann Enter")
         self.suche.connect("activate", self.suche_ort)
         box.pack_start(self.suche, False, False, 0)
         self.treffer = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
         self.treffer.connect("row-activated", self.nimm_ort)
-        box.pack_start(self.treffer, False, False, 0)
+        # eine PLZ kann Dutzende Dörfer haben: Liste scrollt statt das Fenster zu sprengen
+        rolle = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                   max_content_height=230, propagate_natural_height=True)
+        rolle.add(self.treffer)
+        box.pack_start(rolle, False, False, 0)
         self.zeige_ort()
 
         self.titel(box, "Zieltemperatur")
@@ -365,7 +369,8 @@ class Einstellungen(Gtk.Window):
         box.pack_start(zu, False, False, 6)
         quelle = Gtk.Label(xalign=0)
         quelle.set_markup('<small>Wetterdaten: <a href="https://open-meteo.com/">'
-                          'Open-Meteo.com</a> (CC BY 4.0)</small>')
+                          'Open-Meteo.com</a> · Postleitzahlen: '
+                          '<a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0)</small>')
         box.pack_start(quelle, False, False, 0)
         self.show_all()
         if cfg["ort"]:
